@@ -181,13 +181,10 @@ export async function reassignCandidateVendor(
   candidateId: string,
   vendorOrgId: string | null
 ): Promise<void> {
-  const { error } = await supabase
-    .from('candidates')
-    .update({
-      owner_vendor_org_id: vendorOrgId,
-      source_vendor_org_id: vendorOrgId, // keep both in sync when admin maps
-    })
-    .eq('id', candidateId);
+  const { error } = await supabase.rpc('admin_reassign_candidate_vendor', {
+    p_candidate_id: candidateId,
+    p_vendor_org_id: vendorOrgId,
+  });
   if (error) throw error;
 }
 

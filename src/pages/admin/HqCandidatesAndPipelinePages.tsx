@@ -451,7 +451,7 @@ export const HqCandidateDetailPage: React.FC = () => {
       queryClient.invalidateQueries({ queryKey: ['candidate_detail', id] });
       queryClient.invalidateQueries({ queryKey: ['candidates'] });
     } catch (err) {
-      toast({ title: 'Could not update vendor', description: String(err), tone: 'error' });
+      toast({ title: 'Could not update vendor', description: mapSupabaseError(err), tone: 'error' });
     } finally {
       setVendorReassigning(false);
     }
@@ -1330,7 +1330,7 @@ export const HqCandidateDetailPage: React.FC = () => {
             />
           </div>
           <p className="text-[12px] leading-[16px] text-[var(--text-secondary)]">
-            Updating the vendor will synchronize both <code>owner_vendor_org_id</code> and <code>source_vendor_org_id</code>.
+            This changes the candidate&apos;s current vendor owner. Original source attribution is preserved.
           </p>
           <div className="flex justify-end gap-2 pt-2">
             <Button type="button" variant="outline" onClick={() => setVendorReassignOpen(false)}>

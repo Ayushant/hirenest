@@ -798,6 +798,18 @@ export interface DatabaseRpcContract {
     };
     Returns: void;
   };
+  admin_reassign_candidate_vendor: {
+    Args: {
+      p_candidate_id: string;
+      p_vendor_org_id?: string | null;
+    };
+    Returns: {
+      candidate_id: string;
+      owner_vendor_org_id: string | null;
+      source_vendor_org_id: string | null;
+      original_source: CandidateSource;
+    };
+  };
   get_vendor_performance: {
     Args: {
       p_vendor_org_id: string;
