@@ -594,7 +594,7 @@ export interface DuplicateCheckResult {
 }
 
 export type CreateCandidateResult =
-  | { status: 'created'; candidate_id: string }
+  | { status: 'created'; candidate_id: string; employment_saved?: boolean; employment_message?: string }
   | {
       status: 'duplicate';
       match_type: string;
