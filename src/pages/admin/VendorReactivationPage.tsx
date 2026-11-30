@@ -14,8 +14,19 @@ async function api(path:string,init:RequestInit={}) {
   const {data}=await supabase.auth.getSession(); const headers=new Headers(init.headers);
   if(data.session?.access_token)headers.set('Authorization',`Bearer ${data.session.access_token}`);
   if(init.body)headers.set('Content-Type','application/json');
-  const response=await fetch(path,{...init,headers}); const body=await response.json().catch(()=>({}));
-  if(!response.ok)throw new Error(body.error||'The request could not be completed.'); return body;
+  const response=await fetch(path,{...init,headers});
+  const contentType=response.headers.get('content-type')||'';
+  const body=contentType.includes('application/json')?await response.json().catch(()=>({})):null;
+  if(!response.ok){
+    const fallback=response.status===404
+      ? 'Vendor reactivation API was not found. Check that the latest server deployment is live.'
+      : response.status>=500
+        ? 'Vendor reactivation service is unavailable. Check the server logs or retry shortly.'
+        : 'The request could not be completed.';
+    throw new Error(`${body?.error||fallback} (HTTP ${response.status})`);
+  }
+  if(!body)throw new Error('Vendor reactivation API returned an unexpected response. Check the server deployment.');
+  return body;
 }
 const nice=(v:string)=>v.replaceAll('_',' ').replace(/^./,x=>x.toUpperCase());
 const shortDate=(v:string|null)=>v?new Date(v).toLocaleDateString(undefined,{day:'numeric',month:'short',year:'numeric'}):'Not set';

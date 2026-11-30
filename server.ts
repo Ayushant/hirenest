@@ -3123,21 +3123,26 @@ Extracted text snippet: ${extractedText.slice(0, 12000)}`,
     const auth=await authenticateStaffingCaller(req,{strict:true});
     if(!auth.ok||auth.role!=='admin'){res.status(403).json({error:'Admin access required.'});return;}
     const db=getSupabaseAdmin(); if(!db){res.status(503).json({error:'Subscription database is unavailable.'});return;}
+    try {
     const [{data:orgs,error:orgError},{data:invites,error:inviteError}]=await Promise.all([
       db.from('organizations').select('id,name,status,contact_name,contact_email,contact_phone,primary_contact_user_id,created_at').eq('type','vendor').eq('status','approved'),
       db.from('vendor_reactivation_invites').select('id,org_id,invited_email,status,created_at,sent_by,responded_at,onboarding_call_scheduled_at,onboarding_call_completed_at,reactivation_days,reactivated_at,expires_at').order('created_at',{ascending:false}),
     ]);
-    if(orgError||inviteError){res.status(400).json({error:orgError?.message||inviteError?.message});return;}
+    if(inviteError?.code==='42P01'||inviteError?.code==='PGRST205'){
+      res.status(503).json({error:'Vendor reactivation tables are missing. Run supabase/38_vendor_reactivation.sql in the HireNest Supabase project.'});return;
+    }
+    if(orgError||inviteError){res.status(500).json({error:orgError?.message||inviteError?.message});return;}
     const vendorOrgs=orgs||[]; const ids=vendorOrgs.map((o:any)=>o.id); const byId=new Map(vendorOrgs.map((o:any)=>[o.id,o]));
-    const [{data:subs,error:subError},{data:profiles}]=await Promise.all([
+    const [{data:subs,error:subError},{data:profiles,error:profileError}]=await Promise.all([
       db.from('account_subscriptions').select('account_id,plan_id,subscription_status,trial_ends_at').in('account_id',ids.length?ids:['00000000-0000-0000-0000-000000000000']),
       db.from('profiles').select('id,org_id,full_name,email,role,status').in('org_id',ids.length?ids:['00000000-0000-0000-0000-000000000000']).eq('status','active'),
     ]);
-    if(subError){res.status(400).json({error:subError.message});return;}
+    if(subError||profileError){res.status(500).json({error:subError?.message||profileError?.message});return;}
     const subByOrg=new Map((subs||[]).map((s:any)=>[s.account_id,s]));
     const profileByOrg=new Map<string,any[]>(); for(const p of profiles||[]){profileByOrg.set(p.org_id,[...(profileByOrg.get(p.org_id)||[]),p]);}
     const feedbackIds=(invites||[]).map((i:any)=>i.id);
-    const {data:feedback}=feedbackIds.length?await db.from('vendor_reactivation_feedback').select('invite_id,trial_exploration,biggest_challenge,feature_suggestion_one,feature_suggestion_two,wants_onboarding_call,contact_number,preferred_call_time,additional_feedback,submitted_at').in('invite_id',feedbackIds):{data:[] as any[]};
+    const {data:feedback,error:feedbackError}=feedbackIds.length?await db.from('vendor_reactivation_feedback').select('invite_id,trial_exploration,biggest_challenge,feature_suggestion_one,feature_suggestion_two,wants_onboarding_call,contact_number,preferred_call_time,additional_feedback,submitted_at').in('invite_id',feedbackIds):{data:[] as any[],error:null};
+    if(feedbackError){res.status(500).json({error:feedbackError.message});return;}
     const feedbackByInvite=new Map((feedback||[]).map((f:any)=>[f.invite_id,f]));
     const now=Date.now();
     const rows=vendorOrgs.map((o:any)=>{
@@ -3148,8 +3153,12 @@ Extracted text snippet: ${extractedText.slice(0, 12000)}`,
       const latestInvite=invitesForOrg[0]?{...invitesForOrg[0],invites:invitesForOrg}:null;
       return {id:o.id,name:o.name,status:o.status,email:primary?.email||o.contact_email||null,contactName:primary?.full_name||o.contact_name||'Vendor partner',contactPhone:primary?.phone||o.contact_phone||null,planId:sub.plan_id||null,subscriptionStatus:sub.subscription_status||null,trialEndsAt:sub.trial_ends_at||null,expired:expires!==null&&expires<=now,expiringSoon:expires!==null&&expires>now&&expires<=now+14*86400000,latestInvite,invites:invitesForOrg};
     }).filter((o:any)=>o.planId==='free_trial'&&(o.expired||o.expiringSoon||o.latestInvite));
-    const allInvites=invites||[];
+    const allInvites=(invites||[]).map((i:any)=>({...i,feedback:feedbackByInvite.get(i.id)||null}));
     res.json({vendors:rows,stats:{expiredVendors:rows.filter((v:any)=>v.expired).length,feedbackReceived:allInvites.filter((i:any)=>i.feedback).length,reactivatedVendors:new Set(allInvites.filter((i:any)=>i.status==='reactivated').map((i:any)=>i.org_id)).size,onboardingCallsPending:new Set(allInvites.filter((i:any)=>i.feedback?.wants_onboarding_call&&!i.onboarding_call_completed_at).map((i:any)=>i.org_id)).size}});
+    } catch (error) {
+      console.error('[vendor-reactivation] load failed:', error);
+      res.status(500).json({error:'Vendor reactivation could not load. Check the server logs.'});
+    }
   });
 
   app.post('/api/admin/vendor-reactivation/send', async (req,res) => {

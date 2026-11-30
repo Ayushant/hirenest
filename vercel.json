@@ -17,7 +17,7 @@
   ],
   "functions": {
     "api/index.ts": {
-      "includeFiles": "{dist-server.js,dist/**,index.html}",
+      "includeFiles": "{dist/**,index.html}",
       "maxDuration": 60
     }
   },
